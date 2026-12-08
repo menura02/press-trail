@@ -125,6 +125,27 @@ python -m alembic check
 
 Varsayılan testler internet kullanmaz ve RSS/Atom/HTML fixture’larıyla çalışır. `TEST_DATABASE_URL` verildiğinde veritabanı testleri PostgreSQL’de geçici şemalarda çalışır ve eşzamanlı iş alma testi de etkinleşir. PostgreSQL rolü geçici şema oluşturup silebilmelidir.
 
+### Yerel PostgreSQL test sunucusu (Windows)
+
+Yönetici izni veya servis kurulumu istemeyen taşınabilir PostgreSQL kullanılabilir. Binary’ler `%LOCALAPPDATA%\pgsql\bin`, veri kümesi `%LOCALAPPDATA%\pg17data` altındadır; sunucu yalnız `127.0.0.1:55432` adresinde dinler ve yerel bağlantılar `trust` ile doğrulanır.
+
+```sh
+# Git Bash: başlat
+PGBIN="$(cygpath -w "$LOCALAPPDATA/pgsql/bin")"
+PGDATA="$(cygpath -w "$LOCALAPPDATA/pg17data")"
+"$PGBIN/postgres.exe" -D "$PGDATA" -p 55432 -c listen_addresses=127.0.0.1 >> "$LOCALAPPDATA/pg17data/server.log" 2>&1 &
+
+# Durdur
+"$PGBIN/pg_ctl.exe" -D "$PGDATA" stop -m fast
+```
+
+```sh
+cd backend
+TEST_DATABASE_URL="postgresql+psycopg://postgres@127.0.0.1:55432/postgres" python -m pytest -q
+```
+
+Bu adresle test paketi 55 testin tamamını çalıştırır; `TEST_DATABASE_URL` verilmezse eşzamanlı iş alma testi atlanır.
+
 Haber evrimi akışını ayrı çalıştırmak için `python -m pytest -q tests/test_evolution.py` kullanın. Testler değişen fixture sürümünden rapora kadar akışı, manuel kararların korunmasını ve HTML kaçışını denetler.
 
 ```sh
