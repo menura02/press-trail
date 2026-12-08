@@ -123,7 +123,7 @@ python -m app.evaluate
 python -m alembic check
 ```
 
-Varsayılan testler internet kullanmaz ve RSS/Atom/HTML fixture’larıyla çalışır. `TEST_DATABASE_URL` verildiğinde veritabanı testleri PostgreSQL’de geçici şemalarda çalışır ve eşzamanlı iş alma testi de etkinleşir. PostgreSQL rolü geçici şema oluşturup silebilmelidir.
+Varsayılan testler internet kullanmaz ve RSS/Atom/HTML fixture’larıyla çalışır. CI (`.github/workflows/ci.yml`) her push ve pull request’te backend testlerini PostgreSQL servisine karşı, ardından migration’ların modellerle uyumunu ve frontend typecheck ile build’i otomatik koşar. `TEST_DATABASE_URL` verildiğinde veritabanı testleri PostgreSQL’de geçici şemalarda çalışır ve eşzamanlı iş alma testi de etkinleşir. PostgreSQL rolü geçici şema oluşturup silebilmelidir.
 
 ### Yerel PostgreSQL test sunucusu (Windows)
 
