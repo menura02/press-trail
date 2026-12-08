@@ -138,7 +138,7 @@ bash scripts/pg-test.sh start    # yalnız başlat
 bash scripts/pg-test.sh stop     # durdur
 ```
 
-Varsayılan yolları ve portu `PGTEST_BIN`, `PGTEST_DATA`, `PGTEST_PORT`, yorumlayıcıyı `PYTHON` ortam değişkenleriyle değiştirebilirsiniz. Bu adresle test paketi 55 testin tamamını çalıştırır; `TEST_DATABASE_URL` verilmezse eşzamanlı iş alma testi atlanır.
+Varsayılan yolları ve portu `PGTEST_BIN`, `PGTEST_DATA`, `PGTEST_PORT`, yorumlayıcıyı `PYTHON` ortam değişkenleriyle değiştirebilirsiniz. Bu adresle test paketinin tamamı PostgreSQL’e karşı koşar ve eşzamanlı iş alma testi de etkinleşir; `TEST_DATABASE_URL` verilmezse bu test atlanır.
 
 Haber evrimi akışını ayrı çalıştırmak için `python -m pytest -q tests/test_evolution.py` kullanın. Testler değişen fixture sürümünden rapora kadar akışı, manuel kararların korunmasını ve HTML kaçışını denetler.
 
