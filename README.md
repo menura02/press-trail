@@ -129,22 +129,16 @@ Varsayılan testler internet kullanmaz ve RSS/Atom/HTML fixture’larıyla çal�
 
 Yönetici izni veya servis kurulumu istemeyen taşınabilir PostgreSQL kullanılabilir. Binary’ler `%LOCALAPPDATA%\pgsql\bin`, veri kümesi `%LOCALAPPDATA%\pg17data` altındadır; sunucu yalnız `127.0.0.1:55432` adresinde dinler ve yerel bağlantılar `trust` ile doğrulanır.
 
-```sh
-# Git Bash: başlat
-PGBIN="$(cygpath -w "$LOCALAPPDATA/pgsql/bin")"
-PGDATA="$(cygpath -w "$LOCALAPPDATA/pg17data")"
-"$PGBIN/postgres.exe" -D "$PGDATA" -p 55432 -c listen_addresses=127.0.0.1 >> "$LOCALAPPDATA/pg17data/server.log" 2>&1 &
-
-# Durdur
-"$PGBIN/pg_ctl.exe" -D "$PGDATA" stop -m fast
-```
+`backend/scripts/pg-test.sh` bu sunucuyu başlatır, `TEST_DATABASE_URL` ile test paketini koşar ve sunucuyu yalnız kendisi başlattıysa durdurur:
 
 ```sh
 cd backend
-TEST_DATABASE_URL="postgresql+psycopg://postgres@127.0.0.1:55432/postgres" python -m pytest -q
+bash scripts/pg-test.sh          # başlat, testleri koş, durdur
+bash scripts/pg-test.sh start    # yalnız başlat
+bash scripts/pg-test.sh stop     # durdur
 ```
 
-Bu adresle test paketi 55 testin tamamını çalıştırır; `TEST_DATABASE_URL` verilmezse eşzamanlı iş alma testi atlanır.
+Varsayılan yolları ve portu `PGTEST_BIN`, `PGTEST_DATA`, `PGTEST_PORT`, yorumlayıcıyı `PYTHON` ortam değişkenleriyle değiştirebilirsiniz. Bu adresle test paketi 55 testin tamamını çalıştırır; `TEST_DATABASE_URL` verilmezse eşzamanlı iş alma testi atlanır.
 
 Haber evrimi akışını ayrı çalıştırmak için `python -m pytest -q tests/test_evolution.py` kullanın. Testler değişen fixture sürümünden rapora kadar akışı, manuel kararların korunmasını ve HTML kaçışını denetler.
 
