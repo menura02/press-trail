@@ -40,7 +40,7 @@ def diff_for(db, before, after):
 def complete_diff(db, row):
     if row.completed_at is None:
         before, after = db.get(Version, row.before_id), db.get(Version, row.after_id)
-        links = {before.id: [], after.id: []}
+        links: dict[int, list[str]] = {before.id: [], after.id: []}
         for version_id, url in db.execute(select(Link.version_id, Link.url).where(Link.version_id.in_(links))):
             links[version_id].append(url)
         row.result = compare_versions(before, after, links[before.id], links[after.id])
@@ -127,7 +127,7 @@ def suggest_pairs(db, version, cluster_id, claims):
         .order_by(Finding.id.desc())
         .limit(300)
     ).all()
-    indexed = {}
+    indexed: dict[str, Finding] = {}
     for item in others:
         indexed.setdefault(compact(item.quote), item)
     for claim in claims:

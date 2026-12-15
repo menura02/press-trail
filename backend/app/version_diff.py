@@ -95,7 +95,8 @@ def text_diff(left, right, *, match_all=False):
     raw_a, raw_b = original_a[:MAX_PARAGRAPHS], original_b[:MAX_PARAGRAPHS]
     a, b = list(map(compact, raw_a)), list(map(compact, raw_b))
     matching = SequenceMatcher(None, a, b, autojunk=False)
-    aligned_a, aligned_b = set(), set()
+    aligned_a: set[int] = set()
+    aligned_b: set[int] = set()
     formatted = 0
     for i, j, length in matching.get_matching_blocks():
         aligned_a.update(range(i, i + length))

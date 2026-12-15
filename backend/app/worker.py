@@ -102,7 +102,7 @@ def process(job, client):
         else:
             raise FetchError("http_retry" if response.status >= 500 or response.status == 429 else "http")
         gathered = []
-        failures = Counter()
+        failures: Counter[str] = Counter()
         feed_ids = Counter(entry.feed_id for entry in entries if entry.feed_id)
         for entry in entries:
             if entry.feed_id and feed_ids[entry.feed_id] > 1:

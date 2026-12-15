@@ -149,18 +149,20 @@ def render(db, cluster, payload):
                 min(120, len(getattr(version, field)) // 2) if field != "title" else 120 for version in (before, after)
             ]
             for p in detail["paragraphs"][:3]:
-                label = {"added": "Eklendi", "removed": "Kaldırıldı", "changed": "Değişti", "moved": "Taşındı"}
+                kind_label = {"added": "Eklendi", "removed": "Kaldırıldı", "changed": "Değişti", "moved": "Taşındı"}
                 flags.append(
-                    f"<p><strong>{label[p['kind']]}</strong> · Önce: {short(p['before'], sizes[0])}"
+                    f"<p><strong>{kind_label[p['kind']]}</strong> · Önce: {short(p['before'], sizes[0])}"
                     f" · Sonra: {short(p['after'], sizes[1])}</p>"
                 )
             signals = diff.result["signals"].get(field, {})
-            for key, label in (("numbers", "Sayı"), ("dates", "Tarih"), ("quotes", "Alıntı")):
+            for key, signal_label in (("numbers", "Sayı"), ("dates", "Tarih"), ("quotes", "Alıntı")):
                 for direction, status in (("added", "Eklendi"), ("removed", "Kaldırıldı")):
                     items = signals.get(key, {}).get(direction, [])
                     if items:
                         flags.append(
-                            f"<p>{label} · {status} · " + " / ".join(short(item, 90) for item in items[:5]) + "</p>"
+                            f"<p>{signal_label} · {status} · "
+                            + " / ".join(short(item, 90) for item in items[:5])
+                            + "</p>"
                         )
             if len(detail["paragraphs"]) > 3 or detail["truncated"]:
                 flags.append("<p>Bu raporda farkın bir bölümü gösteriliyor.</p>")

@@ -135,7 +135,7 @@ class Client:
                 )
                 transport.do_handshake()
 
-        conn.connect = connect
+        conn.connect = connect  # type: ignore[method-assign]
         deadline = time.monotonic() + 15
 
         def interrupt():

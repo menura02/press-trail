@@ -262,7 +262,7 @@ def links_view(db, version_ids):
         .where(Link.version_id.in_(version_ids))
         .order_by(Link.id)
     ).all()
-    targets = {}
+    targets: dict[tuple[bool, str], list[int]] = {}
     for article, demo in db.execute(
         select(Article, Source.demo)
         .join(Source, Source.id == Article.source_id)

@@ -44,6 +44,8 @@ jobs:
         run: python -m ruff check .
       - name: Check formatting with ruff
         run: python -m ruff format --check .
+      - name: Typecheck with mypy
+        run: python -m mypy
       - name: Run tests against PostgreSQL
         run: python -m pytest -q
       - name: Apply migrations

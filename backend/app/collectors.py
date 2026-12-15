@@ -148,7 +148,8 @@ def extract(response):
         except FetchError:
             continue
         label = a.get_text(" ", strip=True)[:300]
-        context = a.find_parent(["p", "blockquote"]).get_text(" ", strip=True)[:700]
+        parent = a.find_parent(["p", "blockquote"])
+        context = parent.get_text(" ", strip=True)[:700] if parent else ""
         key = (url, label, context)
         if key in seen:
             continue

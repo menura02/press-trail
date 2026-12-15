@@ -87,7 +87,7 @@ def assign(db, article, version, source):
         .order_by(Article.id.desc())
         .limit(300)
     ).all()
-    candidates = {}
+    candidates: dict[int, list[tuple[float | None, str]]] = {}
     if rows:
         docs, vectors = matrices([version, *(v for _, v, _ in rows)])
         for index, (_, other, item) in enumerate(rows, 1):
@@ -108,7 +108,7 @@ def assign(db, article, version, source):
     eligible = []
     for cluster_id, results in candidates.items():
         if counts[cluster_id] == len(results) and all(value is not None and value >= THRESHOLD for value, _ in results):
-            weakest = min(results, key=lambda pair: pair[0])
+            weakest = min(results, key=lambda pair: pair[0] if pair[0] is not None else 0.0)
             eligible.append((weakest[0], -cluster_id, weakest[1]))
     if eligible:
         value, negative_id, method = max(eligible)
