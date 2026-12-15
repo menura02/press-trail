@@ -16,8 +16,8 @@ from .evolution_api import router as research_router
 from .models import Article, Cluster, Link, Member, Run, Source, Version
 from .network import FetchError, normalize_url
 from .queue import enqueue
-from .research import membership_event
 from .report import router as report_router
+from .research import membership_event
 
 app = FastAPI(title="PressTrail", version="0.1.0")
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
@@ -30,8 +30,9 @@ ISTANBUL = ZoneInfo("Europe/Istanbul")
 async def local_mutations(request: Request, call_next):
     if request.method in {"POST", "PUT", "PATCH", "DELETE"}:
         origin = request.headers.get("origin")
-        if (request.headers.get("sec-fetch-site") == "cross-site"
-                or (origin is not None and origin != f"http://{request.headers.get('host')}")):
+        if request.headers.get("sec-fetch-site") == "cross-site" or (
+            origin is not None and origin != f"http://{request.headers.get('host')}"
+        ):
             return JSONResponse({"detail": "Yalnızca aynı kökenden değişiklik yapılabilir."}, status_code=403)
     return await call_next(request)
 
@@ -64,35 +65,66 @@ def fields(obj, *names):
 
 
 def source_view(source):
-    return fields(source, "id", "name", "url", "language", "active", "full_text", "interval_minutes",
-                  "next_check", "demo")
+    return fields(
+        source, "id", "name", "url", "language", "active", "full_text", "interval_minutes", "next_check", "demo"
+    )
 
 
 def run_view(run):
-    return fields(run, "id", "source_id", "status", "created_at", "started_at", "finished_at",
-                  "attempts", "seen", "versions", "skipped", "error")
+    return fields(
+        run,
+        "id",
+        "source_id",
+        "status",
+        "created_at",
+        "started_at",
+        "finished_at",
+        "attempts",
+        "seen",
+        "versions",
+        "skipped",
+        "error",
+    )
 
 
 def version_view(version, include_body=False):
-    result = fields(version, "id", "title", "summary", "published", "updated", "published_raw",
-                    "updated_raw", "published_state", "updated_state", "collected_at", "scope", "extractor")
+    result = fields(
+        version,
+        "id",
+        "title",
+        "summary",
+        "published",
+        "updated",
+        "published_raw",
+        "updated_raw",
+        "published_state",
+        "updated_state",
+        "collected_at",
+        "scope",
+        "extractor",
+    )
     if include_body:
         result["body"] = version.body
     return result
 
 
 def article_view(article, source, version, member):
-    return {**fields(article, "id", "url", "first_seen"), "source": source_view(source),
-            "version": version_view(version),
-            "membership": fields(member, "cluster_id", "decision", "method", "score") if member else None}
+    return {
+        **fields(article, "id", "url", "first_seen"),
+        "source": source_view(source),
+        "version": version_view(version),
+        "membership": fields(member, "cluster_id", "decision", "method", "score") if member else None,
+    }
 
 
 def article_query():
-    return (select(Article, Source, Version, Member)
-            .join(Source, Source.id == Article.source_id)
-            .join(Version, Version.article_id == Article.id)
-            .outerjoin(Member, Member.article_id == Article.id)
-            .where(latest()))
+    return (
+        select(Article, Source, Version, Member)
+        .join(Source, Source.id == Article.source_id)
+        .join(Version, Version.article_id == Article.id)
+        .outerjoin(Member, Member.article_id == Article.id)
+        .where(latest())
+    )
 
 
 def get_article(db, article_id):
@@ -168,17 +200,27 @@ def runs(db=Depends(database)):
 
 
 @app.get("/api/clusters")
-def clusters(q: str = Query(default="", max_length=150), source_id: int | None = None,
-             start: date | None = None, end: date | None = None,
-             offset: int = Query(default=0, ge=0), db=Depends(database)):
+def clusters(
+    q: str = Query(default="", max_length=150),
+    source_id: int | None = None,
+    start: date | None = None,
+    end: date | None = None,
+    offset: int = Query(default=0, ge=0),
+    db=Depends(database),
+):
     if start and end and start > end:
         raise HTTPException(422, "Başlangıç tarihi bitişten sonra olamaz.")
-    matching = (select(Member.cluster_id).join(Article, Article.id == Member.article_id)
-                .join(Version, Version.article_id == Article.id)
-                .join(Cluster, Cluster.id == Member.cluster_id).where(latest()))
+    matching = (
+        select(Member.cluster_id)
+        .join(Article, Article.id == Member.article_id)
+        .join(Version, Version.article_id == Article.id)
+        .join(Cluster, Cluster.id == Member.cluster_id)
+        .where(latest())
+    )
     if q:
-        matching = matching.where(Version.title.icontains(q, autoescape=True) |
-                                  Cluster.title.icontains(q, autoescape=True))
+        matching = matching.where(
+            Version.title.icontains(q, autoescape=True) | Cluster.title.icontains(q, autoescape=True)
+        )
     if source_id:
         matching = matching.where(Article.source_id == source_id)
     if start:
@@ -186,26 +228,55 @@ def clusters(q: str = Query(default="", max_length=150), source_id: int | None =
     if end:
         matching = matching.where(Version.published <= datetime.combine(end, time.max, ISTANBUL).astimezone(UTC))
     member_count = select(func.count()).where(Member.cluster_id == Cluster.id).correlate(Cluster).scalar_subquery()
-    demo = (select(func.count()).select_from(Member).join(Article, Article.id == Member.article_id)
-            .join(Source, Source.id == Article.source_id)
-            .where(Member.cluster_id == Cluster.id, Source.demo.is_(True)).correlate(Cluster).scalar_subquery())
-    rows = db.execute(select(Cluster, member_count, demo).where(Cluster.id.in_(matching))
-                      .order_by(Cluster.id.desc()).offset(offset).limit(51)).all()
-    return {"items": [{**fields(c, "id", "title", "created_at"), "count": count, "demo": bool(example)}
-                      for c, count, example in rows[:50]], "more": len(rows) > 50}
+    demo = (
+        select(func.count())
+        .select_from(Member)
+        .join(Article, Article.id == Member.article_id)
+        .join(Source, Source.id == Article.source_id)
+        .where(Member.cluster_id == Cluster.id, Source.demo.is_(True))
+        .correlate(Cluster)
+        .scalar_subquery()
+    )
+    rows = db.execute(
+        select(Cluster, member_count, demo)
+        .where(Cluster.id.in_(matching))
+        .order_by(Cluster.id.desc())
+        .offset(offset)
+        .limit(51)
+    ).all()
+    return {
+        "items": [
+            {**fields(c, "id", "title", "created_at"), "count": count, "demo": bool(example)}
+            for c, count, example in rows[:50]
+        ],
+        "more": len(rows) > 50,
+    }
 
 
 def links_view(db, version_ids):
-    links = db.execute(select(Link, Source.demo).join(Version, Version.id == Link.version_id)
-                       .join(Article, Article.id == Version.article_id)
-                       .join(Source, Source.id == Article.source_id)
-                       .where(Link.version_id.in_(version_ids)).order_by(Link.id)).all()
+    links = db.execute(
+        select(Link, Source.demo)
+        .join(Version, Version.id == Link.version_id)
+        .join(Article, Article.id == Version.article_id)
+        .join(Source, Source.id == Article.source_id)
+        .where(Link.version_id.in_(version_ids))
+        .order_by(Link.id)
+    ).all()
     targets = {}
-    for article, demo in db.execute(select(Article, Source.demo).join(Source, Source.id == Article.source_id)
-                                    .where(Article.url.in_({link.url for link, _ in links})).order_by(Article.id)):
+    for article, demo in db.execute(
+        select(Article, Source.demo)
+        .join(Source, Source.id == Article.source_id)
+        .where(Article.url.in_({link.url for link, _ in links}))
+        .order_by(Article.id)
+    ):
         targets.setdefault((demo, article.url), []).append(article.id)
-    return [{**fields(link, "id", "version_id", "url", "text", "context", "kind"),
-             "target_ids": targets.get((demo, link.url), [])} for link, demo in links]
+    return [
+        {
+            **fields(link, "id", "version_id", "url", "text", "context", "kind"),
+            "target_ids": targets.get((demo, link.url), []),
+        }
+        for link, demo in links
+    ]
 
 
 @app.get("/api/clusters/{cluster_id}")
@@ -213,27 +284,34 @@ def cluster(cluster_id: int, db=Depends(database)):
     item = db.get(Cluster, cluster_id)
     if item is None:
         raise HTTPException(404, "Grup bulunamadı.")
-    rows = db.execute(article_query().where(Member.cluster_id == cluster_id)
-                      .order_by(Version.published.asc().nulls_last(), Article.first_seen, Article.id)).all()
+    rows = db.execute(
+        article_query()
+        .where(Member.cluster_id == cluster_id)
+        .order_by(Version.published.asc().nulls_last(), Article.first_seen, Article.id)
+    ).all()
     articles = [article_view(*row) for row in rows]
-    return {**fields(item, "id", "title", "created_at"), "articles": articles,
-            "links": links_view(db, [v.id for _, _, v, _ in rows])}
+    return {
+        **fields(item, "id", "title", "created_at"),
+        "articles": articles,
+        "links": links_view(db, [v.id for _, _, v, _ in rows]),
+    }
 
 
 @app.get("/api/articles")
 def articles(decision: Literal["excluded"] = "excluded", db=Depends(database)):
-    rows = db.execute(article_query().where(Member.decision == decision)
-                      .order_by(Article.id.desc()).limit(100))
+    rows = db.execute(article_query().where(Member.decision == decision).order_by(Article.id.desc()).limit(100))
     return [article_view(*row) for row in rows]
 
 
 @app.get("/api/articles/{article_id}")
 def article(article_id: int, db=Depends(database)):
     row = get_article(db, article_id)
-    versions = db.scalars(select(Version).where(Version.article_id == article_id)
-                          .order_by(Version.id.desc())).all()
-    return {**article_view(*row), "versions": [version_view(v, True) for v in versions],
-            "links": links_view(db, [v.id for v in versions])}
+    versions = db.scalars(select(Version).where(Version.article_id == article_id).order_by(Version.id.desc())).all()
+    return {
+        **article_view(*row),
+        "versions": [version_view(v, True) for v in versions],
+        "links": links_view(db, [v.id for v in versions]),
+    }
 
 
 @app.put("/api/articles/{article_id}/membership")
@@ -282,12 +360,23 @@ def compare(left: int, right: int, db=Depends(database)):
     for version in (a, b):
         raw = (version.body or version.summary or version.title).split()[:2500]
         excerpts.append([(word, normalize(word)) for word in raw if normalize(word)])
-    l, r = excerpts
-    matcher = SequenceMatcher(None, [x[1] for x in l], [x[1] for x in r], autojunk=True)
-    blocks = sorted((block for block in matcher.get_matching_blocks() if block.size >= 5),
-                    key=lambda block: -block.size)[:8]
-    return {"score": value, "method": method, "analysis_version": METHOD, "threshold": THRESHOLD,
-            "left": version_view(a, True), "right": version_view(b, True),
-            "segments": [{"left": " ".join(w for w, _ in l[i:i+n]),
-                          "right": " ".join(w for w, _ in r[j:j+n])} for i, j, n in blocks]}
-
+    left_words, right_words = excerpts
+    matcher = SequenceMatcher(None, [x[1] for x in left_words], [x[1] for x in right_words], autojunk=True)
+    blocks = sorted(
+        (block for block in matcher.get_matching_blocks() if block.size >= 5), key=lambda block: -block.size
+    )[:8]
+    return {
+        "score": value,
+        "method": method,
+        "analysis_version": METHOD,
+        "threshold": THRESHOLD,
+        "left": version_view(a, True),
+        "right": version_view(b, True),
+        "segments": [
+            {
+                "left": " ".join(w for w, _ in left_words[i : i + n]),
+                "right": " ".join(w for w, _ in right_words[j : j + n]),
+            }
+            for i, j, n in blocks
+        ],
+    }

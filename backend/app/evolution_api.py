@@ -35,30 +35,68 @@ def page(db, statement, offset, limit, view):
 
 
 def evidence(version):
-    return fields(version, "id", "article_id", "title", "published", "published_raw", "published_state",
-                  "collected_at", "scope", "extractor")
+    return fields(
+        version,
+        "id",
+        "article_id",
+        "title",
+        "published",
+        "published_raw",
+        "published_state",
+        "collected_at",
+        "scope",
+        "extractor",
+    )
 
 
 def diff_view(db, row):
-    return {**fields(row, "id", "article_id", "method", "created_at", "completed_at", "result"),
-            "before": evidence(db.get(Version, row.before_id)), "after": evidence(db.get(Version, row.after_id))}
+    return {
+        **fields(row, "id", "article_id", "method", "created_at", "completed_at", "result"),
+        "before": evidence(db.get(Version, row.before_id)),
+        "after": evidence(db.get(Version, row.after_id)),
+    }
 
 
 def finding_view(db, finding):
     version = db.get(Version, finding.version_id)
     article = db.get(Article, version.article_id)
     source = db.get(Source, article.source_id)
-    return {**fields(finding, "id", "kind", "field", "start", "end", "quote", "context", "signals",
-                     "method", "status", "created_at", "updated_at"),
-            "version": evidence(version), "source": source.name, "url": article.url, "demo": source.demo}
+    return {
+        **fields(
+            finding,
+            "id",
+            "kind",
+            "field",
+            "start",
+            "end",
+            "quote",
+            "context",
+            "signals",
+            "method",
+            "status",
+            "created_at",
+            "updated_at",
+        ),
+        "version": evidence(version),
+        "source": source.name,
+        "url": article.url,
+        "demo": source.demo,
+    }
 
 
 def pair_view(db, row):
     left, right = db.get(Finding, row.left_id), db.get(Finding, row.right_id)
-    current = all((member := db.get(Member, db.get(Version, item.version_id).article_id)) is not None
-                  and member.cluster_id == row.cluster_id for item in (left, right))
-    return {**fields(row, "id", "cluster_id", "method", "status", "created_at", "updated_at"),
-            "left": finding_view(db, left), "right": finding_view(db, right), "current_group": current}
+    current = all(
+        (member := db.get(Member, db.get(Version, item.version_id).article_id)) is not None
+        and member.cluster_id == row.cluster_id
+        for item in (left, right)
+    )
+    return {
+        **fields(row, "id", "cluster_id", "method", "status", "created_at", "updated_at"),
+        "left": finding_view(db, left),
+        "right": finding_view(db, right),
+        "current_group": current,
+    }
 
 
 class DiffInput(BaseModel):
@@ -86,13 +124,22 @@ def get_diff(diff_id: int, db=Depends(database)):
 @router.get("/clusters/{cluster_id}/diffs")
 def group_diffs(cluster_id: int, offset: int = Offset, limit: int = Limit, db=Depends(database)):
     require(db, Cluster, cluster_id)
-    query = (select(VersionDiff).join(Member, Member.article_id == VersionDiff.article_id)
-             .where(Member.cluster_id == cluster_id, VersionDiff.completed_at.is_not(None))
-             .order_by(VersionDiff.id.desc()))
-    return page(db, query, offset, limit, lambda row: {
-        **fields(row, "id", "article_id", "before_id", "after_id"),
-        "title": db.get(Version, row.after_id).title,
-    })
+    query = (
+        select(VersionDiff)
+        .join(Member, Member.article_id == VersionDiff.article_id)
+        .where(Member.cluster_id == cluster_id, VersionDiff.completed_at.is_not(None))
+        .order_by(VersionDiff.id.desc())
+    )
+    return page(
+        db,
+        query,
+        offset,
+        limit,
+        lambda row: {
+            **fields(row, "id", "article_id", "before_id", "after_id"),
+            "title": db.get(Version, row.after_id).title,
+        },
+    )
 
 
 class NoteInput(BaseModel):
@@ -189,15 +236,33 @@ def set_watch(kind: WatchKind, target_id: int, payload: WatchInput, db=Depends(d
 def watchlist(offset: int = Offset, limit: int = Limit, db=Depends(database)):
     def view(item):
         target = db.get(WATCH_MODELS[item.target_kind], item.target_id)
-        title = target.title if item.target_kind == "cluster" else db.scalar(
-            select(Version.title).where(Version.article_id == item.target_id).order_by(Version.id.desc()).limit(1))
+        title = (
+            target.title
+            if item.target_kind == "cluster"
+            else db.scalar(
+                select(Version.title).where(Version.article_id == item.target_id).order_by(Version.id.desc()).limit(1)
+            )
+        )
         return {**fields(item, "id", "target_kind", "target_id", "created_at"), "title": title}
+
     return page(db, select(Watch).order_by(Watch.id.desc()), offset, limit, view)
 
 
 def notification_view(row):
-    return fields(row, "id", "kind", "article_id", "cluster_id", "version_id", "diff_id", "finding_id",
-                  "title", "cluster_title", "created_at", "read_at")
+    return fields(
+        row,
+        "id",
+        "kind",
+        "article_id",
+        "cluster_id",
+        "version_id",
+        "diff_id",
+        "finding_id",
+        "title",
+        "cluster_title",
+        "created_at",
+        "read_at",
+    )
 
 
 @router.get("/notifications")
@@ -234,8 +299,13 @@ class ReviewInput(BaseModel):
 @router.get("/versions/{version_id}/findings")
 def version_findings(version_id: int, offset: int = Offset, limit: int = Limit, db=Depends(database)):
     require(db, Version, version_id)
-    return page(db, select(Finding).where(Finding.version_id == version_id).order_by(
-        Finding.kind.desc(), Finding.id.desc()), offset, limit, lambda row: finding_view(db, row))
+    return page(
+        db,
+        select(Finding).where(Finding.version_id == version_id).order_by(Finding.kind.desc(), Finding.id.desc()),
+        offset,
+        limit,
+        lambda row: finding_view(db, row),
+    )
 
 
 @router.post("/versions/{version_id}/findings", status_code=201)
@@ -243,8 +313,12 @@ def manual_finding(version_id: int, payload: SelectionInput, db=Depends(database
     analysis_lock(db)
     version = require(db, Version, version_id)
     value = getattr(version, payload.field)
-    if (payload.end > len(value) or payload.start >= payload.end or not payload.quote.strip()
-            or value[payload.start:payload.end] != payload.quote):
+    if (
+        payload.end > len(value)
+        or payload.start >= payload.end
+        or not payload.quote.strip()
+        or value[payload.start : payload.end] != payload.quote
+    ):
         raise HTTPException(422, "Alıntı, seçilen sürümün belirtilen metin aralığıyla eşleşmiyor.")
     row, _ = save_finding(db, version, "claim", payload.field, payload.start, payload.end, MANUAL)
     db.commit()
@@ -265,20 +339,34 @@ def review_finding(finding_id: int, payload: ReviewInput, db=Depends(database)):
 
 
 @router.get("/clusters/{cluster_id}/claims")
-def group_claims(cluster_id: int, kind: Literal["claim", "correction"] = "claim",
-                 offset: int = Offset, limit: int = Limit, db=Depends(database)):
+def group_claims(
+    cluster_id: int,
+    kind: Literal["claim", "correction"] = "claim",
+    offset: int = Offset,
+    limit: int = Limit,
+    db=Depends(database),
+):
     require(db, Cluster, cluster_id)
-    query = (select(Finding).join(Version, Version.id == Finding.version_id)
-             .join(Member, Member.article_id == Version.article_id)
-             .where(Member.cluster_id == cluster_id, Finding.kind == kind).order_by(Finding.id.desc()))
+    query = (
+        select(Finding)
+        .join(Version, Version.id == Finding.version_id)
+        .join(Member, Member.article_id == Version.article_id)
+        .where(Member.cluster_id == cluster_id, Finding.kind == kind)
+        .order_by(Finding.id.desc())
+    )
     return page(db, query, offset, limit, lambda row: finding_view(db, row))
 
 
 @router.get("/clusters/{cluster_id}/claim-comparisons")
 def group_pairs(cluster_id: int, offset: int = Offset, limit: int = Limit, db=Depends(database)):
     require(db, Cluster, cluster_id)
-    return page(db, select(ClaimPair).where(ClaimPair.cluster_id == cluster_id).order_by(
-        ClaimPair.id.desc()), offset, limit, lambda row: pair_view(db, row))
+    return page(
+        db,
+        select(ClaimPair).where(ClaimPair.cluster_id == cluster_id).order_by(ClaimPair.id.desc()),
+        offset,
+        limit,
+        lambda row: pair_view(db, row),
+    )
 
 
 class PairInput(BaseModel):
@@ -311,4 +399,3 @@ def review_pair(pair_id: int, payload: ReviewInput, db=Depends(database)):
     row.status, row.updated_at = payload.status, now()
     db.commit()
     return pair_view(db, row)
-

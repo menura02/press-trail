@@ -2,6 +2,7 @@ from dataclasses import replace
 from types import SimpleNamespace
 
 from sqlalchemy import func, select
+from test_workflow import SECOND, FixtureClient, add, collect
 
 from app.collectors import Entry
 from app.db import Session
@@ -10,7 +11,6 @@ from app.models import Article, Member, Source, Version
 from app.research import analyze_version, process_analysis
 from app.version_diff import compare_versions, text_diff
 from app.worker import store
-from test_workflow import SECOND, FixtureClient, add, collect
 
 
 def captured(title="Başlık", body="", summary="", extractor="readability-v1", scope="full"):
@@ -18,12 +18,17 @@ def captured(title="Başlık", body="", summary="", extractor="readability-v1", 
 
 
 def test_version_diff_preserves_turkish_and_detects_edits():
-    before = captured(title="İzmir’de ölçüm", body=(
-        "İzmir’de 13 Mayıs 2025 tarihinde 17 kişi sayıldı.\n\n"
-        "Yetkili “ölçüm sürüyor” dedi.\n\nÖnceki paragraf."))
-    after = captured(title="İzmir’de ikinci ölçüm", body=(
-        "İzmir’de 14 Mayıs 2025 tarihinde 24 kişi sayıldı.\n\n"
-        "Yetkili “ölçüm tamamlandı” dedi.\n\nYeni açıklama.\n\nEk paragraf."))
+    before = captured(
+        title="İzmir’de ölçüm",
+        body=("İzmir’de 13 Mayıs 2025 tarihinde 17 kişi sayıldı.\n\nYetkili “ölçüm sürüyor” dedi.\n\nÖnceki paragraf."),
+    )
+    after = captured(
+        title="İzmir’de ikinci ölçüm",
+        body=(
+            "İzmir’de 14 Mayıs 2025 tarihinde 24 kişi sayıldı.\n\n"
+            "Yetkili “ölçüm tamamlandı” dedi.\n\nYeni açıklama.\n\nEk paragraf."
+        ),
+    )
     diff = compare_versions(before, after, ["https://example.com/eski"], ["https://example.com/yeni"])
     assert diff["content_changed"]
     assert diff["fields"]["title"]["paragraphs"][0]["words"][0]["after"] == "ikinci"
@@ -71,10 +76,14 @@ class ChangedClient(FixtureClient):
         if not self.changed:
             return response
         if url == SECOND:
-            return replace(response, body=response.body.replace("ölçümü açıklandı".encode(), "ölçümü yenilendi".encode()))
+            return replace(
+                response, body=response.body.replace("ölçümü açıklandı".encode(), "ölçümü yenilendi".encode())
+            )
         if response.status == 200:
             body = response.body.replace("yüzde kırk sekize".encode(), "%49’a".encode())
-            body = body.replace(b"</article>", "<p>Güncelleme: Ölçüm 13 Mayıs 2025 tarihinde yinelendi.</p></article>".encode())
+            body = body.replace(
+                b"</article>", "<p>Güncelleme: Ölçüm 13 Mayıs 2025 tarihinde yinelendi.</p></article>".encode()
+            )
             return replace(response, body=body)
         return response
 
@@ -115,15 +124,17 @@ def test_worker_to_report_workflow(api, fixtures):
     chosen = api.post(f"/api/versions/{current['id']}/findings", json=payload)
     assert chosen.status_code == 201, chosen.text
     claim = chosen.json()
-    assert claim["version"]["id"] == current["id"] and claim["quote"] == body[:len(quote)]
+    assert claim["version"]["id"] == current["id"] and claim["quote"] == body[: len(quote)]
     assert api.post(f"/api/versions/{current['id']}/findings", json=payload).json()["id"] == claim["id"]
 
     note_url = f"/api/annotations/finding/{claim['id']}"
     saved = api.post(note_url, json={"text": "İncele <script>alert(1)</script>", "tags": [" ölçüm ", "ölçüm"]})
     assert saved.status_code == 201 and saved.json()["tags"] == ["ölçüm"]
     note_id = saved.json()["id"]
-    changed = api.put(f"/api/annotations/{note_id}", json={"text": "İncelendi <script>alert(1)</script>",
-                                                           "tags": ["ölçüm"], "status": "reviewed"}).json()
+    changed = api.put(
+        f"/api/annotations/{note_id}",
+        json={"text": "İncelendi <script>alert(1)</script>", "tags": ["ölçüm"], "status": "reviewed"},
+    ).json()
     assert changed["status"] == "reviewed"
     assert changed["updated_at"] >= changed["created_at"]
 
@@ -135,8 +146,10 @@ def test_worker_to_report_workflow(api, fixtures):
     assert len(api.get("/api/notifications?unread=true").json()["items"]) == 1
     assert api.put(f"/api/notifications/{change['id']}", json={"read": False}).json()["read_at"] is None
 
-    html = api.post(f"/api/clusters/{group_id}/report", json={
-        "finding_ids": [claim["id"], correction["id"]], "diff_ids": [diff_id], "recent_diffs": False})
+    html = api.post(
+        f"/api/clusters/{group_id}/report",
+        json={"finding_ids": [claim["id"], correction["id"]], "diff_ids": [diff_id], "recent_diffs": False},
+    )
     assert html.status_code == 200, html.text
     assert "attachment" in html.headers["content-disposition"]
     assert "default-src 'none'" in html.headers["content-security-policy"]
@@ -152,12 +165,19 @@ def test_worker_to_report_workflow(api, fixtures):
 
 def test_rules_scope_and_manual_decisions_survive_backfill(api):
     with Session.begin() as db:
-        a, va, group, _ = add_local(db, "Ardıç ölçümü",
+        a, va, group, _ = add_local(
+            db,
+            "Ardıç ölçümü",
             "Belediye ekipleri bölgede ortak ölçüm çalışması başlattı ve sonuçları yayımladı. "
-            "13 Mayıs 2025 tarihinde 15 kişi katıldı. Yazılım güncelleme aracı kuruldu.")
-        b, vb, _, _ = add_local(db, "Ardıç ikinci ölçüm",
+            "13 Mayıs 2025 tarihinde 15 kişi katıldı. Yazılım güncelleme aracı kuruldu.",
+        )
+        b, vb, _, _ = add_local(
+            db,
+            "Ardıç ikinci ölçüm",
             "Belediye ekipleri bölgede ortak ölçüm çalışması başlattı ve sonuçları yayımladı. "
-            "14 Mayıs 2025 tarihinde 25 kişi katıldı. Düzeltme: Önceki sayı düzeltilmiştir.", "ikinci")
+            "14 Mayıs 2025 tarihinde 25 kişi katıldı. Düzeltme: Önceki sayı düzeltilmiştir.",
+            "ikinci",
+        )
         db.get(Member, b).cluster_id = group
     a_findings = api.get(f"/api/versions/{va}/findings").json()["items"]
     b_findings = api.get(f"/api/versions/{vb}/findings").json()["items"]
@@ -197,15 +217,26 @@ def test_same_sentence_suggests_pending_pair(api):
 
 def test_group_join_dedup_and_historical_context(api):
     with Session.begin() as db:
-        _, _, group, _ = add_local(db, "Ardıç ölçümü",
-            "Belediye ekipleri bugün su seviyesi için ölçüm yaptı ve güncel sonuçları yerel halka bildirdi.")
-        b, vb, old_group, _ = add_local(db, "İzmir ulaşım",
-            "İzmir merkezde metro trenleri bakım çalışması sırasında durdu ve yolcular aktarma otobüslerine bindi.", "metro")
+        _, _, group, _ = add_local(
+            db,
+            "Ardıç ölçümü",
+            "Belediye ekipleri bugün su seviyesi için ölçüm yaptı ve güncel sonuçları yerel halka bildirdi.",
+        )
+        b, vb, old_group, _ = add_local(
+            db,
+            "İzmir ulaşım",
+            "İzmir merkezde metro trenleri bakım çalışması sırasında durdu ve yolcular aktarma otobüslerine bindi.",
+            "metro",
+        )
         assert group != old_group
     assert api.put(f"/api/watch/cluster/{group}", json={"watching": True}).status_code == 200
     path = f"/api/articles/{b}/membership"
-    for decision in [{"decision": "moved", "cluster_id": group}, {"decision": "excluded"},
-                     {"decision": "moved", "cluster_id": group}, {"decision": "excluded"}]:
+    for decision in [
+        {"decision": "moved", "cluster_id": group},
+        {"decision": "excluded"},
+        {"decision": "moved", "cluster_id": group},
+        {"decision": "excluded"},
+    ]:
         assert api.put(path, json=decision).status_code == 200
     records = api.get("/api/notifications").json()["items"]
     assert len(records) == 1
@@ -244,5 +275,7 @@ def test_report_selection_scope_and_safe_urls(api):
     assert "&lt;svg" in response.text and "&lt;iframe&gt;" in response.text
     assert 'href="javascript:' not in response.text and "<svg" not in response.text
     assert "15 kişi katıldı." not in response.text
-    assert api.post(f"/api/articles/{article}/diffs", json={"before_id": version, "after_id": foreign_version}).status_code == 422
-
+    assert (
+        api.post(f"/api/articles/{article}/diffs", json={"before_id": version, "after_id": foreign_version}).status_code
+        == 422
+    )

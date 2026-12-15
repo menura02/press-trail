@@ -1,4 +1,5 @@
 """Research findings and notifications share the collection transaction."""
+
 import re
 
 from sqlalchemy import or_, select
@@ -24,8 +25,11 @@ MAX_FINDINGS_PER_KIND = 120
 def diff_for(db, before, after):
     if before.id > after.id:
         before, after = after, before
-    row = db.scalar(select(VersionDiff).where(VersionDiff.before_id == before.id,
-                                             VersionDiff.after_id == after.id, VersionDiff.method == METHOD))
+    row = db.scalar(
+        select(VersionDiff).where(
+            VersionDiff.before_id == before.id, VersionDiff.after_id == after.id, VersionDiff.method == METHOD
+        )
+    )
     if row is None:
         row = VersionDiff(article_id=before.article_id, before_id=before.id, after_id=after.id, method=METHOD)
         db.add(row)
@@ -64,16 +68,30 @@ def spans(value):
 
 
 def save_finding(db, version, kind, field, start, end, method):
-    existing = db.scalar(select(Finding).where(
-        Finding.version_id == version.id, Finding.kind == kind, Finding.field == field,
-        Finding.start == start, Finding.end == end))
+    existing = db.scalar(
+        select(Finding).where(
+            Finding.version_id == version.id,
+            Finding.kind == kind,
+            Finding.field == field,
+            Finding.start == start,
+            Finding.end == end,
+        )
+    )
     if existing:
         return existing, False
     value = getattr(version, field)
     quote = value[start:end]
-    item = Finding(version_id=version.id, kind=kind, field=field, start=start, end=end,
-                   quote=quote, context=value[max(0, start - 180):min(len(value), end + 180)],
-                   signals=expressions(quote), method=method)
+    item = Finding(
+        version_id=version.id,
+        kind=kind,
+        field=field,
+        start=start,
+        end=end,
+        quote=quote,
+        context=value[max(0, start - 180) : min(len(value), end + 180)],
+        signals=expressions(quote),
+        method=method,
+    )
     db.add(item)
     db.flush()
     return item, True
@@ -81,8 +99,11 @@ def save_finding(db, version, kind, field, start, end, method):
 
 def pair_for(db, cluster_id, first_id, second_id, method):
     left, right = sorted((first_id, second_id))
-    row = db.scalar(select(ClaimPair).where(ClaimPair.cluster_id == cluster_id,
-                                           ClaimPair.left_id == left, ClaimPair.right_id == right))
+    row = db.scalar(
+        select(ClaimPair).where(
+            ClaimPair.cluster_id == cluster_id, ClaimPair.left_id == left, ClaimPair.right_id == right
+        )
+    )
     if row is None:
         row = ClaimPair(cluster_id=cluster_id, left_id=left, right_id=right, method=method)
         db.add(row)
@@ -93,11 +114,19 @@ def pair_for(db, cluster_id, first_id, second_id, method):
 def suggest_pairs(db, version, cluster_id, claims):
     if not cluster_id or not claims:
         return
-    others = db.scalars(select(Finding).join(Version, Version.id == Finding.version_id)
-                        .join(Member, Member.article_id == Version.article_id)
-                        .where(Member.cluster_id == cluster_id, Version.article_id != version.article_id,
-                               Finding.kind == "claim", Finding.status != "rejected")
-                        .order_by(Finding.id.desc()).limit(300)).all()
+    others = db.scalars(
+        select(Finding)
+        .join(Version, Version.id == Finding.version_id)
+        .join(Member, Member.article_id == Version.article_id)
+        .where(
+            Member.cluster_id == cluster_id,
+            Version.article_id != version.article_id,
+            Finding.kind == "claim",
+            Finding.status != "rejected",
+        )
+        .order_by(Finding.id.desc())
+        .limit(300)
+    ).all()
     indexed = {}
     for item in others:
         indexed.setdefault(compact(item.quote), item)
@@ -118,10 +147,19 @@ def notify(db, kind, version, cluster_id, key, *, diff=None, finding=None):
     if db.scalar(select(Notification.id).where(Notification.event_key == key)):
         return
     cluster = db.get(Cluster, cluster_id) if cluster_id else None
-    db.add(Notification(event_key=key, kind=kind, article_id=version.article_id, cluster_id=cluster_id,
-                        version_id=version.id, diff_id=diff.id if diff else None,
-                        finding_id=finding.id if finding else None, title=version.title,
-                        cluster_title=cluster.title if cluster else None))
+    db.add(
+        Notification(
+            event_key=key,
+            kind=kind,
+            article_id=version.article_id,
+            cluster_id=cluster_id,
+            version_id=version.id,
+            diff_id=diff.id if diff else None,
+            finding_id=finding.id if finding else None,
+            title=version.title,
+            cluster_title=cluster.title if cluster else None,
+        )
+    )
 
 
 def membership_event(db, version, old_group, new_group):
@@ -133,8 +171,12 @@ def analyze_version(db, version, previous=None, *, live=False):
     if version.evolution_method == ANALYZER:
         return
     if previous is None:
-        previous = db.scalar(select(Version).where(Version.article_id == version.article_id, Version.id < version.id)
-                             .order_by(Version.id.desc()).limit(1))
+        previous = db.scalar(
+            select(Version)
+            .where(Version.article_id == version.article_id, Version.id < version.id)
+            .order_by(Version.id.desc())
+            .limit(1)
+        )
     member = db.get(Member, version.article_id)
     cluster_id = member.cluster_id if member else None
     if previous is not None:
@@ -165,9 +207,16 @@ def analyze_version(db, version, previous=None, *, live=False):
                 item, created = save_finding(db, version, kind, field, start, end, ANALYZER)
                 if kind == "claim":
                     claims.append(item)
-                elif live and created and (previous is None or not any(
-                    normalized in compact(text) for text in (previous.title, previous.summary, previous.body)
-                )):
+                elif (
+                    live
+                    and created
+                    and (
+                        previous is None
+                        or not any(
+                            normalized in compact(text) for text in (previous.title, previous.summary, previous.body)
+                        )
+                    )
+                ):
                     notify(db, "correction", version, cluster_id, f"correction:{item.id}", finding=item)
     suggest_pairs(db, version, cluster_id, claims)
     version.evolution_method = ANALYZER
@@ -177,16 +226,22 @@ def process_analysis():
     """One unit per tick, with pending explicit requests ahead of history."""
     with Session.begin() as db:
         analysis_lock(db)
-        pending = db.scalar(select(VersionDiff).where(VersionDiff.method == METHOD, VersionDiff.completed_at.is_(None))
-                            .order_by(VersionDiff.id).limit(1))
+        pending = db.scalar(
+            select(VersionDiff)
+            .where(VersionDiff.method == METHOD, VersionDiff.completed_at.is_(None))
+            .order_by(VersionDiff.id)
+            .limit(1)
+        )
         if pending:
             complete_diff(db, pending)
             return True
-        version = db.scalar(select(Version).where(or_(Version.evolution_method.is_(None),
-                                                      Version.evolution_method != ANALYZER))
-                            .order_by(Version.id).limit(1))
+        version = db.scalar(
+            select(Version)
+            .where(or_(Version.evolution_method.is_(None), Version.evolution_method != ANALYZER))
+            .order_by(Version.id)
+            .limit(1)
+        )
         if version:
             analyze_version(db, version)
             return True
         return False
-

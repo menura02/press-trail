@@ -1,4 +1,5 @@
 """Evaluate the text gate on all pairs in a small hand-labeled Turkish corpus."""
+
 import json
 from itertools import combinations
 from pathlib import Path
@@ -9,8 +10,10 @@ from .analysis import THRESHOLD, digest, matrices, score
 
 def main():
     corpus = json.loads((Path(__file__).parents[1] / "evaluation.json").read_text(encoding="utf-8"))
-    versions = [SimpleNamespace(title=item["title"], body=item["body"], summary="",
-                                scope="full", digest=digest(item["body"])) for item in corpus]
+    versions = [
+        SimpleNamespace(title=item["title"], body=item["body"], summary="", scope="full", digest=digest(item["body"]))
+        for item in corpus
+    ]
     docs, vectors = matrices(versions)
     pairs = []
     for a, b in combinations(range(len(corpus)), 2):
@@ -29,4 +32,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-

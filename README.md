@@ -121,9 +121,11 @@ cd backend
 python -m pytest -q
 python -m app.evaluate
 python -m alembic check
+python -m ruff check .
+python -m ruff format --check .
 ```
 
-Varsayılan testler internet kullanmaz ve RSS/Atom/HTML fixture’larıyla çalışır. CI (`.github/workflows/ci.yml`) her push ve pull request’te backend testlerini PostgreSQL servisine karşı, ardından migration’ların modellerle uyumunu ve frontend typecheck ile build’i otomatik koşar. `TEST_DATABASE_URL` verildiğinde veritabanı testleri PostgreSQL’de geçici şemalarda çalışır ve eşzamanlı iş alma testi de etkinleşir. PostgreSQL rolü geçici şema oluşturup silebilmelidir.
+Varsayılan testler internet kullanmaz ve RSS/Atom/HTML fixture’larıyla çalışır. CI (`.github/workflows/ci.yml`) her push ve pull request’te backend testlerini PostgreSQL servisine karşı, ardından migration’ların modellerle uyumunu, migration’ları geri alıp yeniden uygulamayı, ruff lint ve format kontrolünü ve frontend typecheck ile build’i otomatik koşar. `TEST_DATABASE_URL` verildiğinde veritabanı testleri PostgreSQL’de geçici şemalarda çalışır ve eşzamanlı iş alma testi de etkinleşir. PostgreSQL rolü geçici şema oluşturup silebilmelidir.
 
 ### Yerel PostgreSQL test sunucusu (Windows)
 

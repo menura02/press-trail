@@ -8,7 +8,8 @@ from sqlalchemy import create_engine
 from sqlalchemy.pool import StaticPool
 
 from app.api import app
-from app.db import Base, Session, engine as default_engine
+from app.db import Base, Session
+from app.db import engine as default_engine
 
 
 @pytest.fixture
@@ -27,8 +28,7 @@ def database():
             connection.exec_driver_sql(f"CREATE SCHEMA {schema}")
         engine = create_engine(url, connect_args={"options": f"-c search_path={schema}"})
     else:
-        engine = create_engine("sqlite://", poolclass=StaticPool,
-                               connect_args={"check_same_thread": False})
+        engine = create_engine("sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
     Session.configure(bind=engine)
     try:
         Base.metadata.create_all(engine)
@@ -46,4 +46,3 @@ def database():
 def api(database):
     with TestClient(app, base_url="http://localhost") as client:
         yield client
-

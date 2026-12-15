@@ -32,8 +32,14 @@ def document(version):
 
 def matrices(versions):
     docs = [document(v) for v in versions]
-    vectorizer = TfidfVectorizer(tokenizer=str.split, token_pattern=None, lowercase=False,
-                                 ngram_range=(1, 2), sublinear_tf=True, max_features=60000)
+    vectorizer = TfidfVectorizer(
+        tokenizer=str.split,
+        token_pattern=None,
+        lowercase=False,
+        ngram_range=(1, 2),
+        sublinear_tf=True,
+        max_features=60000,
+    )
     vectors = vectorizer.fit_transform([doc or "__empty__" for doc in docs])
     return docs, vectors
 
@@ -48,8 +54,10 @@ def score(a, b, da, db, va, vb):
 
 def latest():
     newer = aliased(Version)
-    return Version.id == select(func.max(newer.id)).where(
-        newer.article_id == Article.id).correlate(Article).scalar_subquery()
+    return (
+        Version.id
+        == select(func.max(newer.id)).where(newer.article_id == Article.id).correlate(Article).scalar_subquery()
+    )
 
 
 def analysis_lock(db):
@@ -68,10 +76,16 @@ def assign(db, article, version, source):
         .join(Version, Version.article_id == Article.id)
         .join(Source, Source.id == Article.source_id)
         .join(Member, Member.article_id == Article.id)
-        .where(latest(), Article.id != article.id, Source.language == source.language,
-               Source.demo == source.demo, Member.cluster_id.is_not(None),
-               func.coalesce(Version.published, Article.first_seen).between(anchor - window, anchor + window))
-        .order_by(Article.id.desc()).limit(300)
+        .where(
+            latest(),
+            Article.id != article.id,
+            Source.language == source.language,
+            Source.demo == source.demo,
+            Member.cluster_id.is_not(None),
+            func.coalesce(Version.published, Article.first_seen).between(anchor - window, anchor + window),
+        )
+        .order_by(Article.id.desc())
+        .limit(300)
     ).all()
     candidates = {}
     if rows:
@@ -80,21 +94,33 @@ def assign(db, article, version, source):
             result = score(version, other, docs[0], docs[index], vectors[0], vectors[index])
             candidates.setdefault(item.cluster_id, []).append(result)
     # A group can be joined only if all current members were eligible and passed.
-    counts = dict(db.execute(select(Member.cluster_id, func.count()).where(
-        Member.cluster_id.in_(candidates), Member.article_id != article.id
-    ).group_by(Member.cluster_id)).all()) if candidates else {}
+    counts = (
+        dict(
+            db.execute(
+                select(Member.cluster_id, func.count())
+                .where(Member.cluster_id.in_(candidates), Member.article_id != article.id)
+                .group_by(Member.cluster_id)
+            ).all()
+        )
+        if candidates
+        else {}
+    )
     eligible = []
     for cluster_id, results in candidates.items():
-        if counts[cluster_id] == len(results) and all(
-            value is not None and value >= THRESHOLD for value, _ in results
-        ):
+        if counts[cluster_id] == len(results) and all(value is not None and value >= THRESHOLD for value, _ in results):
             weakest = min(results, key=lambda pair: pair[0])
             eligible.append((weakest[0], -cluster_id, weakest[1]))
     if eligible:
         value, negative_id, method = max(eligible)
         cluster_id = -negative_id
-    elif member and member.cluster_id and not db.scalar(select(Member.article_id).where(
-        Member.cluster_id == member.cluster_id, Member.article_id != article.id).limit(1)
+    elif (
+        member
+        and member.cluster_id
+        and not db.scalar(
+            select(Member.article_id)
+            .where(Member.cluster_id == member.cluster_id, Member.article_id != article.id)
+            .limit(1)
+        )
     ):
         cluster_id, value, method = member.cluster_id, None, METHOD
         db.get(Cluster, cluster_id).title = version.title or "(Başlıksız)"
@@ -107,4 +133,3 @@ def assign(db, article, version, source):
         member = Member(article_id=article.id, decision="automatic")
         db.add(member)
     member.cluster_id, member.score, member.method = cluster_id, value, method
-

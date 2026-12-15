@@ -92,8 +92,12 @@ def test_end_to_end(api, fixtures):
     assert collect(api, b, client)["versions"] == 1  # A → B → A is a new observation.
     assert api.put(endpoint + "/membership", json={"decision": "moved", "cluster_id": group_id}).status_code == 200
     assert api.put(endpoint + "/membership", json={"decision": "confirmed"}).json()["decision"] == "confirmed"
-    assert api.get("/api/clusters", params={"source_id": b["id"], "start": "2025-05-13",
-                                           "end": "2025-05-13"}).json()["items"][0]["count"] == 2
+    assert (
+        api.get("/api/clusters", params={"source_id": b["id"], "start": "2025-05-13", "end": "2025-05-13"}).json()[
+            "items"
+        ][0]["count"]
+        == 2
+    )
 
 
 def test_falls_back_to_summary(api, fixtures):
@@ -159,8 +163,7 @@ def test_group_rejects_similarity_chain(database):
         # C would pass with B in isolation.
         members[0].cluster_id = None
         members[0].decision = "excluded"
-        store(db, sources[2], Entry("https://s2.example.com/a", None, "", "", None,
-                                    "2025-01-01T00:00:00Z"), c)
+        store(db, sources[2], Entry("https://s2.example.com/a", None, "", "", None, "2025-01-01T00:00:00Z"), c)
         assert members[1].cluster_id == members[2].cluster_id
 
 
@@ -249,4 +252,3 @@ def test_demo_is_idempotent(api):
     assert all(g["demo"] for g in groups)
     with Session() as db:
         assert db.scalar(select(func.count()).select_from(Version)) == 4
-

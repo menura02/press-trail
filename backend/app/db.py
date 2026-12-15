@@ -31,4 +31,3 @@ Session = sessionmaker(engine, expire_on_commit=False)
 def database():
     with Session() as db:
         yield db
-

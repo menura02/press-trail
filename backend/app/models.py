@@ -40,9 +40,13 @@ class Run(Base):
     error: Mapped[str | None]
     __table_args__ = (
         Index("ix_run_claim", "status", "available_at", "lease_until"),
-        Index("uq_source_pending", "source_id", unique=True,
-              postgresql_where=text("status IN ('queued','running')"),
-              sqlite_where=text("status IN ('queued','running')")),
+        Index(
+            "uq_source_pending",
+            "source_id",
+            unique=True,
+            postgresql_where=text("status IN ('queued','running')"),
+            sqlite_where=text("status IN ('queued','running')"),
+        ),
     )
 
 
@@ -105,4 +109,3 @@ class Member(Base):
     decision: Mapped[str]
     method: Mapped[str]
     score: Mapped[float | None]
-

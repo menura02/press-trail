@@ -1,15 +1,15 @@
-from dataclasses import dataclass
-from datetime import UTC, datetime
 import json
 import re
 import warnings
+from dataclasses import dataclass
+from datetime import UTC, datetime
 from xml.etree.ElementTree import ParseError
 
 import feedparser
 from bs4 import BeautifulSoup
 from dateutil.parser import UnknownTimezoneWarning, parse
-from defusedxml.ElementTree import fromstring
 from defusedxml.common import DefusedXmlException
+from defusedxml.ElementTree import fromstring
 from readability import Document
 
 from .network import FetchError, normalize_url
@@ -44,8 +44,12 @@ def parse_feed(response):
             stack.extend((child, depth + 1) for child in element)
     except (ValueError, ParseError, DefusedXmlException):
         raise FetchError("parse") from None
-    data = feedparser.parse(response.body, response_headers={"content-location": response.url},
-                            resolve_relative_uris=True, sanitize_html=True)
+    data = feedparser.parse(
+        response.body,
+        response_headers={"content-location": response.url},
+        resolve_relative_uris=True,
+        sanitize_html=True,
+    )
     entries = []
     skipped = 0
     for item in data.entries[:100]:
@@ -55,8 +59,16 @@ def parse_feed(response):
             summary = plain(item.get("summary"))[:20000]
             if not (title or summary):
                 raise FetchError("parse")
-            entries.append(Entry(url, item.get("id", "")[:600] or None, title, summary,
-                                 dict.get(item, "published"), dict.get(item, "updated")))
+            entries.append(
+                Entry(
+                    url,
+                    item.get("id", "")[:600] or None,
+                    title,
+                    summary,
+                    dict.get(item, "published"),
+                    dict.get(item, "updated"),
+                )
+            )
         except FetchError:
             skipped += 1
     return entries, skipped + max(0, len(data.entries) - 100)
@@ -99,12 +111,16 @@ def extract(response):
             base = normalize_url(base_tag["href"], base)
         except FetchError:
             pass
-    blocked = source.select_one('meta[property="article:isAccessibleForFree"][content="false"], '
-                                '[itemprop="isAccessibleForFree"][content="false"]')
+    blocked = source.select_one(
+        'meta[property="article:isAccessibleForFree"][content="false"], '
+        '[itemprop="isAccessibleForFree"][content="false"]'
+    )
+
     def restricted(value):
         if isinstance(value, dict):
             return str(value.get("isAccessibleForFree")).lower() == "false" or any(
-                restricted(item) for item in value.values())
+                restricted(item) for item in value.values()
+            )
         return isinstance(value, list) and any(restricted(item) for item in value)
 
     def restricted_script(script):
@@ -143,4 +159,3 @@ def extract(response):
         if len(links) == 100:
             break
     return body[:150000], links
-

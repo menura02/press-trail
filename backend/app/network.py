@@ -1,4 +1,5 @@
 """Direct HTTP transport. Every socket connects to a validated numeric address."""
+
 import http.client
 import ipaddress
 import re
@@ -42,9 +43,15 @@ def normalize_url(raw, base=None):
         host = u.hostname.encode("idna").decode("ascii").lower().rstrip(".")
         if not host or not re.fullmatch(r"[a-z0-9.:-]+", host):
             raise ValueError
-        normalized = urlunsplit((u.scheme, f"[{host}]" if ":" in host else host,
-                           quote(u.path or "/", safe="/:@!$&'()*+,;=-._~%"),
-                           quote(u.query, safe="/?:@!$&'()*+,;=-._~%"), ""))
+        normalized = urlunsplit(
+            (
+                u.scheme,
+                f"[{host}]" if ":" in host else host,
+                quote(u.path or "/", safe="/:@!$&'()*+,;=-._~%"),
+                quote(u.query, safe="/?:@!$&'()*+,;=-._~%"),
+                "",
+            )
+        )
         if len(normalized) > 2000:
             raise ValueError
         return normalized
@@ -63,10 +70,13 @@ def public_address(host, port):
             raise FetchError("dns")
         addresses = [ipaddress.ip_address(row[4][0]) for row in rows]
         for ip in addresses:
-            if (not ip.is_global or ip.is_multicast or ip.is_reserved
-                    or (ip.version == 4 and any(ip in net for net in SPECIAL_V4))
-                    or (ip.version == 6 and
-                        (ip not in GLOBAL_V6 or any(ip in net for net in SPECIAL_V6)))):
+            if (
+                not ip.is_global
+                or ip.is_multicast
+                or ip.is_reserved
+                or (ip.version == 4 and any(ip in net for net in SPECIAL_V4))
+                or (ip.version == 6 and (ip not in GLOBAL_V6 or any(ip in net for net in SPECIAL_V6)))
+            ):
                 raise FetchError("blocked_target")
         return addresses[0]
     except socket.gaierror:
@@ -121,7 +131,8 @@ class Client:
             transport = conn.sock = dial(ip, port, 5)
             if u.scheme == "https":
                 transport = conn.sock = ssl.create_default_context().wrap_socket(
-                    conn.sock, server_hostname=u.hostname, do_handshake_on_connect=False)
+                    conn.sock, server_hostname=u.hostname, do_handshake_on_connect=False
+                )
                 transport.do_handshake()
 
         conn.connect = connect
@@ -139,8 +150,11 @@ class Client:
         watchdog.start()
         try:
             target = u.path + ("?" + u.query if u.query else "")
-            conn.request("GET", target, headers={"User-Agent": AGENT,
-                         "Accept-Encoding": "gzip", "Connection": "close", **headers})
+            conn.request(
+                "GET",
+                target,
+                headers={"User-Agent": AGENT, "Accept-Encoding": "gzip", "Connection": "close", **headers},
+            )
             res = response = conn.getresponse()
             response_headers = {k.lower(): v for k, v in res.getheaders()}
             if res.status in REDIRECTS or res.status == 304 or res.status >= 400:
@@ -213,4 +227,3 @@ class Client:
             url = normalize_url(response.headers.get("location"), url)
             headers = {}
         raise FetchError("redirect_limit")
-

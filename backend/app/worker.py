@@ -19,9 +19,11 @@ log = logging.getLogger(__name__)
 def store(db, source, entry, body="", links=()):
     article = db.scalar(select(Article).where(Article.source_id == source.id, Article.url == entry.url))
     if article is None and entry.feed_id:
-        matches = db.scalars(select(Article).where(Article.source_id == source.id,
-                                                    Article.feed_id == entry.feed_id,
-                                                    Article.feed_url == source.url).limit(2)).all()
+        matches = db.scalars(
+            select(Article)
+            .where(Article.source_id == source.id, Article.feed_id == entry.feed_id, Article.feed_url == source.url)
+            .limit(2)
+        ).all()
         if len(matches) == 1:
             article = matches[0]
     if article is None:
@@ -35,19 +37,33 @@ def store(db, source, entry, body="", links=()):
     scope = "full" if body else "feed"
     extractor = "readability-v1" if body else "feedparser-v1"
     content = digest(body or entry.summary or entry.title)
-    fingerprint = digest(json.dumps([entry.title, entry.summary, body, entry.published_raw,
-                                     entry.updated_raw, scope, extractor, links], sort_keys=True))
-    previous = db.scalar(select(Version).where(Version.article_id == article.id)
-                         .order_by(Version.id.desc()).limit(1))
+    fingerprint = digest(
+        json.dumps(
+            [entry.title, entry.summary, body, entry.published_raw, entry.updated_raw, scope, extractor, links],
+            sort_keys=True,
+        )
+    )
+    previous = db.scalar(select(Version).where(Version.article_id == article.id).order_by(Version.id.desc()).limit(1))
     if previous and previous.fingerprint == fingerprint:
         return 0
     published, published_state = parse_date(entry.published_raw)
     updated, updated_state = parse_date(entry.updated_raw)
-    version = Version(article_id=article.id, title=entry.title, summary=entry.summary, body=body,
-                      digest=content, fingerprint=fingerprint, published=published, updated=updated,
-                      published_raw=entry.published_raw, updated_raw=entry.updated_raw,
-                      published_state=published_state, updated_state=updated_state,
-                      scope=scope, extractor=extractor)
+    version = Version(
+        article_id=article.id,
+        title=entry.title,
+        summary=entry.summary,
+        body=body,
+        digest=content,
+        fingerprint=fingerprint,
+        published=published,
+        updated=updated,
+        published_raw=entry.published_raw,
+        updated_raw=entry.updated_raw,
+        published_state=published_state,
+        updated_state=updated_state,
+        scope=scope,
+        extractor=extractor,
+    )
     db.add(version)
     db.flush()
     db.add_all(Link(version_id=version.id, **link) for link in links)
@@ -148,4 +164,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-

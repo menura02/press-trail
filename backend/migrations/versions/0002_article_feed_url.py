@@ -1,6 +1,7 @@
 """Scope feed identifiers to the address that supplied them."""
-from alembic import op
+
 import sqlalchemy as sa
+from alembic import op
 
 revision = "0002"
 down_revision = "0001"
@@ -19,4 +20,3 @@ def upgrade():
 
 def downgrade():
     op.drop_column("articles", "feed_url")
-

@@ -98,4 +98,3 @@ class Notification(Base):
     created_at: Mapped[datetime] = mapped_column(default=now)
     read_at: Mapped[datetime | None]
     __table_args__ = (Index("ix_notification_unread", "read_at", "id"),)
-

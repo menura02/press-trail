@@ -32,9 +32,13 @@ def enqueue(db, source):
 def schedule():
     at = now()
     with Session.begin() as db:
-        for source in db.scalars(select(Source).where(
-            Source.active.is_(True), Source.demo.is_(False), Source.next_check <= at
-        ).order_by(Source.id).limit(20).with_for_update(skip_locked=True)):
+        for source in db.scalars(
+            select(Source)
+            .where(Source.active.is_(True), Source.demo.is_(False), Source.next_check <= at)
+            .order_by(Source.id)
+            .limit(20)
+            .with_for_update(skip_locked=True)
+        ):
             enqueue(db, source)
             source.next_check = at + timedelta(minutes=source.interval_minutes)
 
@@ -43,14 +47,19 @@ def claim():
     at = now()
     with Session.begin() as db:
         expired = and_(Run.status == "running", Run.lease_until <= at)
-        for run in db.scalars(select(Run).where(expired, Run.attempts >= MAX_ATTEMPTS)
-                              .with_for_update(skip_locked=True)):
+        for run in db.scalars(
+            select(Run).where(expired, Run.attempts >= MAX_ATTEMPTS).with_for_update(skip_locked=True)
+        ):
             run.status, run.error, run.finished_at = "failed", "lease_expired", at
             run.token, run.lease_until = None, None
-        run = db.scalar(select(Run).join(Source, Source.id == Run.source_id).where(
-            Run.attempts < MAX_ATTEMPTS,
-            or_(and_(Run.status == "queued", Run.available_at <= at), expired)
-        ).order_by(Run.id).limit(1).with_for_update(skip_locked=True, of=Run))
+        run = db.scalar(
+            select(Run)
+            .join(Source, Source.id == Run.source_id)
+            .where(Run.attempts < MAX_ATTEMPTS, or_(and_(Run.status == "queued", Run.available_at <= at), expired))
+            .order_by(Run.id)
+            .limit(1)
+            .with_for_update(skip_locked=True, of=Run)
+        )
         if run is None:
             return None
         run.status = "running"
@@ -62,9 +71,11 @@ def claim():
 
 
 def owned(db, job):
-    return db.scalar(select(Run).where(
-        Run.id == job.id, Run.status == "running", Run.token == job.token, Run.lease_until > now()
-    ).with_for_update())
+    return db.scalar(
+        select(Run)
+        .where(Run.id == job.id, Run.status == "running", Run.token == job.token, Run.lease_until > now())
+        .with_for_update()
+    )
 
 
 def renew(job, revision):
@@ -96,4 +107,3 @@ def fail(job, kind):
             run.token, run.lease_until = None, None
         else:
             finish(run, "failed", kind)
-
